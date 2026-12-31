@@ -7,6 +7,7 @@ Writes:
     desktop/src-tauri/icons/app-icon.png   (1024 master, used by `tauri icon`)
     desktop/src-tauri/icons/app-icon.svg   (vector mirror for docs and the app)
     android/app/src/main/res/mipmap-*/ic_launcher.png
+    android/app/src/main/res/drawable-nodpi/ic_nerf_mark.png
     docs/logo.png
     docs/logo-256.png
 
@@ -436,6 +437,10 @@ def main() -> None:
     docs.mkdir(exist_ok=True)
     icon.resize((512, 512), Image.Resampling.LANCZOS).save(docs / "logo.png", "PNG", optimize=True)
     icon.resize((256, 256), Image.Resampling.LANCZOS).save(docs / "logo-256.png", "PNG", optimize=True)
+
+    android_mark = ROOT / "android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
+    android_mark.mkdir(parents=True, exist_ok=True)
+    icon.resize((256, 256), Image.Resampling.LANCZOS).save(android_mark / "ic_nerf_mark.png", "PNG", optimize=True)
 
     # Android legacy launcher icons at every density (the manifest points at @mipmap/ic_launcher).
     res = ROOT / "android" / "app" / "src" / "main" / "res"

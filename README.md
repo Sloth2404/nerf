@@ -20,6 +20,18 @@ Nerf is a finished direct file-transfer app for Windows and Android built around
 
 All screenshots are real captures of the final Nerf 1.0.0 build running with a second Nerf peer; none are mockups.
 
+### Android — the same design on a phone
+
+| | |
+| --- | --- |
+| ![Android home](docs/screenshots/android-home.png) | ![Android home — this device and recent transfers](docs/screenshots/android-home-recent.png) |
+| ![Android send with a staged file](docs/screenshots/android-send-staged.png) | ![Android internet transfer](docs/screenshots/android-internet.png) |
+| ![Android receive](docs/screenshots/android-receive.png) | ![Android transfers — completed internet transfer](docs/screenshots/android-transfers.png) |
+| ![Android history](docs/screenshots/android-history.png) | ![Android settings](docs/screenshots/android-settings.png) |
+| ![Android pairing code](docs/screenshots/android-settings-pairing.png) | ![Android dark theme](docs/screenshots/android-dark-home.png) |
+
+The Android shell mirrors the Windows layout and design system: slide-out sidebar-style navigation, the same title bar mark and version pill, hero, cards, pills, buttons, code panels, type scale, light/dark themes and five accent colours. See [docs/android-ui.md](docs/android-ui.md).
+
 ---
 
 ## What Nerf delivers
@@ -34,10 +46,10 @@ All screenshots are real captures of the final Nerf 1.0.0 build running with a s
 
 - **Shared core:** the Android app uses the same `nerf-core` (protocol v2, mDNS/QUIC/TCP, internet P2P, pairing/trust, resume) through the JNI crate (`android/nerf-android`). No networking logic is duplicated in Kotlin.
 - **Keystore secret store:** the Ed25519 device identity is wrapped by an Android Keystore AES-256-GCM key and only stored encrypted; Rust receives `SecretStore` callbacks over JNI.
-- **Native UI (Devices / Internet / Pairing tabs):** identity/fingerprint, listener state, nearby devices, incoming requests (Accept/Decline), transfers (pause/resume/cancel/retry/discard), saved files, send via Android's document picker, internet invitations (create from a file, copy/paste codes, accept, waiting state, resume interrupted internet sends), pairing code creation, per-device pairing dialogs, and trusted-device management. Received files go to the app's Downloads/Nerf folder.
+- **Windows-matched UI:** the Android shell now follows the Windows design — the sidebar becomes a slide-out navigation drawer (Home, Send, Internet, Receive, Transfers, History, Settings + device footer), with the same title bar mark/version pill, hero, cards, pills, capsule buttons, code panels and type scale. Light/dark themes and all five accent colours from Settings work live through the shared core settings. Send stages picked files (preserving original file names), Internet handles outgoing/joining invitations and resume, Receive handles live requests and saved files, Transfers has All/Active/Finished filters with pause/resume/cancel/retry/discard/resume-via-invitation, History supports Send again, and Settings covers Appearance, Network, Pairing, Trusted devices, Device and About. See [docs/android-ui.md](docs/android-ui.md).
 - **Foreground service:** a persistent low-importance notification keeps the process and core listener alive while Nerf is open/switched away briefly.
 - **Release APK:** `artifacts/nerf-android-1.0.0-release.apk` — signed with the project release keystore (`android/keystore/nerf-release.jks`, local credential; rotate for Play). x86_64 + arm64-v8a native libraries.
-- **Verified:** launched on Android 15 API 35 emulator (Devices, Pairing tabs checked visually; release APK installed cleanly); instrumented tests for JNI/Keystore/settings pass, and a real 2 MiB file was sent **from the Android emulator to the release Windows peer over the internet-P2P invite/response flow and direct QUIC**, verified by SHA-256 on Windows. The release build includes the new tabs and service (compiled, launched, no crashes).
+- **Verified:** launched on Android 15 API 35 emulator across all seven screens, drawer, light/dark themes, accent switching, pairing-code creation and foreground service; instrumented JNI/Keystore tests pass, and a 2 MiB file was sent from the Android core to the Windows release peer. The redesigned UI was also exercised end-to-end: a file picked through the Android document picker was sent over a real STUN/internet-P2P invitation/response exchange (accepted by the Windows host-bridge peer) and arrived as `hello-nerf.txt` with a matching SHA-256, then appeared in Transfers and History. See [docs/android-ui.md](docs/android-ui.md).
 - **Limits:** background receiving is best-effort via the foreground service (no boot receiver/WorkManager); received files are written to app-specific external storage (no SAF shared-Downloads writer); no Android self-updater (store distribution would handle updates); only the x86_64 emulator was executed (arm64 built but not run on hardware); physical-phone LAN mDNS and Play Store signing remain future work. See [docs/stage-6-validation.md](docs/stage-6-validation.md) and [docs/release-1.0.0.md](docs/release-1.0.0.md).
 
 ### Direct internet P2P (Stage 4)
@@ -251,7 +263,7 @@ cd android
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-Current release: **Nerf 1.0.0** — see [docs/release-1.0.0.md](docs/release-1.0.0.md) for artifact paths, full SHA-256 hashes, and verification details. Download **`target/release/bundle/nsis/Nerf_1.0.0_x64-setup.exe`** (Windows, 6.90 MB, SHA-256 `DE7FE6EFCDE0A20A621CE06E731F4B83A953FA79D0988BDA953FBA94F144B115`; MSI also built at `target/release/bundle/msi/Nerf_1.0.0_x64_en-US.msi`) and **`artifacts/nerf-android-1.0.0-release.apk`** (Android, release-signed, 20.12 MB, SHA-256 `73BE2C1EC13834FBD0729BAE7025C135FBE4148A628B41465C6F8FDD56A5831A`). Test results behind the release: **55 Rust tests** (49 core unit, 3 integration, 3 Tauri adapter), **2 Android instrumentation tests** on an API 35 x86_64 emulator (JNI/Keystore/persistence and an Android→Windows direct internet-P2P transfer), an Android release APK launch/tab/pairing-code/foreground-service check, and the Stage 6 updater end-to-end run. The Windows installer is unsigned by Authenticode (SmartScreen may warn); the Android APK is release-signed with the project keystore. Stage 5 accessibility (0 axe violations across 14 screen/theme states) and performance data remain in [stage-5-validation.md](docs/stage-5-validation.md); Stage 6 details are in [stage-6-validation.md](docs/stage-6-validation.md).
+Current release: **Nerf 1.0.0** — see [docs/release-1.0.0.md](docs/release-1.0.0.md) for artifact paths, full SHA-256 hashes, and verification details. Download **`target/release/bundle/nsis/Nerf_1.0.0_x64-setup.exe`** (Windows, 6.90 MB, SHA-256 `DE7FE6EFCDE0A20A621CE06E731F4B83A953FA79D0988BDA953FBA94F144B115`; MSI also built at `target/release/bundle/msi/Nerf_1.0.0_x64_en-US.msi`) and **`artifacts/nerf-android-1.0.0-release.apk`** (Android, release-signed, 20.28 MB, SHA-256 `9D398988F24E3994388929254AA549B7F23EF025F78C723F0E1A399E085EC0F6`). Test results behind the release: **55 Rust tests** (49 core unit, 3 integration, 3 Tauri adapter), **2 Android instrumentation tests** on an API 35 x86_64 emulator (JNI/Keystore/persistence and an Android→Windows direct internet-P2P transfer), an Android release APK launch/tab/pairing-code/foreground-service check, and the Stage 6 updater end-to-end run. The Windows installer is unsigned by Authenticode (SmartScreen may warn); the Android APK is release-signed with the project keystore. Stage 5 accessibility (0 axe violations across 14 screen/theme states) and performance data remain in [stage-5-validation.md](docs/stage-5-validation.md); Stage 6 details are in [stage-6-validation.md](docs/stage-6-validation.md).
 
 ---
 
@@ -328,6 +340,7 @@ Deleting the protected identity file creates a new device identity on next launc
 - [Stage 6 validation](docs/stage-6-validation.md) — auto-update feed E2E, Android app/JNI implementation, emulator tests, Android→Windows transfer evidence.
 - [Update feed guide](docs/update-feed.md) — `latest.json` format, signing keys, publishing, loopback testing.
 - [Stage 5 validation](docs/stage-5-validation.md) — installer build, accessibility audit (axe), performance measurements, signing status, pending matrix.
+- [Android UI](docs/android-ui.md) — Windows-matched Android shell: drawer, screens, theme/accent parity, screenshots and UI-driven transfer verification.
 - [Android / JNI readiness](docs/android-jni-readiness.md) — platform-neutral core boundaries and the JNI bridge design (implemented in `android/nerf-android`; see the 1.0.0 release notes).
 - [Stage 3 validation](docs/stage-3-validation.md) — Stage 3 tests, live end-to-end run, remaining two-PC items.
 - [Stage 2 validation](docs/stage-2-validation.md) — previous stage record.
