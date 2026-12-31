@@ -103,6 +103,7 @@ private fun NerfApp(store: KeystoreSecretStore) {
     var staged by remember { mutableStateOf<List<StagedFile>>(emptyList()) }
     var selectedDeviceId by remember { mutableStateOf<String?>(null) }
     var pickerMode by remember { mutableStateOf("send") }
+    var updateState by remember { mutableStateOf(UpdateUiState()) }
 
     val appDataDir = remember { File(context.filesDir, "nerf").absolutePath }
     val downloadDir = remember {
@@ -147,11 +148,88 @@ private fun NerfApp(store: KeystoreSecretStore) {
 
     val updateSettings: suspend (JSONObject) -> Unit = { patch ->
         val updated = callNative("updateSettings", patch) ?: throw IllegalStateException("Settings didn't save.")
+        if (patch.has("updates")) updateState = UpdateUiState()
         val current = bootstrap
         if (current != null) {
             val copy = JSONObject(current.toString())
             copy.put("settings", updated)
             bootstrap = copy
+        }
+    }
+
+    fun checkForUpdate() {
+        if (updateState.checking || updateState.downloading || updateState.verifying) return
+        val feed = bootstrap?.optJSONObject("settings")?.optJSONObject("updates")?.optText("feedUrl")?.takeIf { it.isNotBlank() }
+        if (feed == null) {
+            notify("Add and save an update feed URL first.")
+            return
+        }
+        val current = androidVersionName(context)
+        updateState = UpdateUiState(checking = true)
+        scope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { fetchAndroidUpdate(feed, current) } }
+            result.onSuccess { info ->
+                updateState = if (info != null) {
+                    UpdateUiState(info = info)
+                } else {
+                    UpdateUiState(message = "Nerf $current is up to date.")
+                }
+            }.onFailure { cause ->
+                updateState = UpdateUiState(error = cause.message?.takeIf { it.isNotBlank() } ?: "Couldn't check the update feed.")
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val info = updateState.info ?: return
+        if (updateState.downloading || updateState.verifying) return
+        val existing = updateState.verifiedApkPath?.let { File(it) }?.takeIf { it.isFile }
+        if (existing != null) {
+            val launched = runCatching { launchUpdateInstaller(context, existing) }.getOrDefault(false)
+            updateState = updateState.copy(
+                message = if (launched) "Opening Android's installer..." else "Allow Nerf to install unknown apps in Settings, then tap Install update again.",
+                error = null,
+            )
+            if (!launched) notify("Allow installs from Nerf, then tap Install update again.")
+            return
+        }
+        updateState = updateState.copy(
+            downloading = true,
+            verifying = false,
+            downloaded = 0L,
+            total = info.size,
+            verifiedApkPath = null,
+            message = null,
+            error = null,
+        )
+        scope.launch {
+            try {
+                val apk = withContext(Dispatchers.IO) {
+                    downloadUpdateApk(context, info) { downloaded, total ->
+                        scope.launch { updateState = updateState.copy(downloaded = downloaded, total = total ?: info.size) }
+                    }
+                }
+                updateState = updateState.copy(downloading = false, verifying = true)
+                withContext(Dispatchers.IO) { verifyUpdateApk(context, apk, info) }
+                updateState = updateState.copy(verifying = false, verifiedApkPath = apk.absolutePath)
+                val launched = withContext(Dispatchers.Main) { launchUpdateInstaller(context, apk) }
+                updateState = updateState.copy(
+                    message = if (launched) {
+                        "Update verified. Finish the install in Android's installer."
+                    } else {
+                        "Update verified. Allow Nerf to install unknown apps in Settings, then tap Install update again."
+                    },
+                )
+                if (!launched) notify("Allow installs from Nerf, then tap Install update again.")
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (cause: Throwable) {
+                updateState = updateState.copy(
+                    downloading = false,
+                    verifying = false,
+                    error = cause.message?.takeIf { it.isNotBlank() } ?: "The update couldn't be installed.",
+                )
+            }
         }
     }
 
@@ -522,6 +600,9 @@ private fun NerfApp(store: KeystoreSecretStore) {
                                         onUpdateSettings = updateSettings,
                                         onCopy = copyText,
                                         notify = { notify(it) },
+                                        updateState = updateState,
+                                        onCheckUpdate = { checkForUpdate() },
+                                        onInstallUpdate = { installUpdate() },
                                     )
                                 }
                             }

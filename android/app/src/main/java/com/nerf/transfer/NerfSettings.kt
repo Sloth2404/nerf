@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -50,13 +51,24 @@ fun SettingsScreen(
     onUpdateSettings: suspend (JSONObject) -> Unit,
     onCopy: (String, String) -> Unit,
     notify: (String) -> Unit,
+    updateState: UpdateUiState,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
 ) {
     val colors = LocalNerfColors.current
+    val context = LocalContext.current
+    val installedVersion = remember { androidVersionName(context) }
     val app = bootstrap?.optJSONObject("app")
     val identity = bootstrap?.optJSONObject("identity")
     val settings = bootstrap?.optJSONObject("settings")
     val appearance = settings?.optJSONObject("appearance")
     val network = settings?.optJSONObject("network")
+    val savedFeed = settings?.optJSONObject("updates")?.optText("feedUrl").orEmpty()
+    var feedDraft by remember { mutableStateOf(savedFeed) }
+    LaunchedEffect(savedFeed) { feedDraft = savedFeed }
+    val normalizedFeed = feedDraft.trim()
+    val feedDirty = normalizedFeed != savedFeed
+    val updateBusy = updateState.checking || updateState.downloading || updateState.verifying
 
     val theme = appearance?.optString("theme") ?: "system"
     val accent = appearance?.optString("accent") ?: "blue"
@@ -197,6 +209,171 @@ fun SettingsScreen(
                 enabled = !busy,
                 onCheckedChange = { checked -> updateNetwork("tcpFallback", checked) },
             )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        // ---- Updates -------------------------------------------------------
+        SettingsGroup(
+            title = "Updates",
+            footer = "Signed and hash-verified releases only. The update feed is a static latest.json that carries release notes and the APK URL. Nerf checks the APK's SHA-256 plus its package name, version and signing certificate against this install before Android's installer opens. The feed never receives your files.",
+        ) {
+            SettingRow(
+                title = "Update feed URL",
+                description = "HTTPS address of your published latest.json. Plain HTTP is accepted only on loopback for local testing.",
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    NerfTextField(
+                        value = feedDraft,
+                        onValueChange = { feedDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "https://updates.example.com/nerf/latest.json",
+                        enabled = !updateBusy,
+                        singleLine = true,
+                        mono = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NerfButton(
+                            text = "Save feed",
+                            onClick = {
+                                perform {
+                                    onUpdateSettings(JSONObject().put("updates", JSONObject().put("feedUrl", normalizedFeed)))
+                                    notify(if (normalizedFeed.isBlank()) "Update feed cleared" else "Update feed saved")
+                                }
+                            },
+                            primary = false,
+                            compact = true,
+                            enabled = feedDirty && !updateBusy && !busy,
+                        )
+                        if (savedFeed.isNotBlank()) {
+                            LinkButton(
+                                text = "Clear",
+                                onClick = { feedDraft = "" },
+                                icon = null,
+                                enabled = !updateBusy && !busy,
+                            )
+                        }
+                    }
+                }
+            }
+            GroupDivider()
+            SettingRow(
+                title = "Current version",
+                description = "Check your feed for a newer signed Android release.",
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Nerf $installedVersion",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.muted,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (feedDirty) {
+                            Text("Save the feed URL first", style = NerfType.caption, color = colors.muted)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    NerfButton(
+                        text = if (updateState.checking) "Checking..." else "Check for updates",
+                        onClick = onCheckUpdate,
+                        primary = false,
+                        compact = true,
+                        icon = if (updateState.checking) null else NerfIcon.Refresh,
+                        enabled = savedFeed.isNotBlank() && !feedDirty && !updateBusy && !busy,
+                    )
+                }
+            }
+            val info = updateState.info
+            val showPanel = updateState.error != null || updateState.message != null || info != null
+            if (showPanel) {
+                GroupDivider()
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    updateState.error?.let { message ->
+                        Text(message, style = NerfType.bodySmall, color = colors.danger)
+                    }
+                    updateState.message?.let { message ->
+                        if (updateState.error != null) Spacer(Modifier.height(6.dp))
+                        Text(message, style = NerfType.bodySmall, color = colors.muted)
+                    }
+                    if (info != null) {
+                        if (updateState.message != null || updateState.error != null) Spacer(Modifier.height(10.dp))
+                        val panelShape = RoundedCornerShape(16.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colors.surface2.copy(alpha = 0.55f), panelShape)
+                                .border(1.dp, colors.border, panelShape)
+                                .padding(14.dp),
+                        ) {
+                            Text(
+                                "Nerf ${info.version} is available",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.15).sp,
+                                color = colors.ink,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val released = info.releasedAtUnixMs?.let { " · Released ${formatDateTime(it)}" }.orEmpty()
+                            Text("You have ${info.currentVersion}$released", style = NerfType.caption, color = colors.muted)
+                            if (!info.notes.isNullOrBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(info.notes, style = NerfType.bodySmall, color = colors.muted)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            if (updateState.downloading || updateState.verifying) {
+                                val total = updateState.total
+                                val fraction = if (total != null && total > 0) {
+                                    (updateState.downloaded.toFloat() / total).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(colors.surface2),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(fraction)
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(colors.accentSolid),
+                                    )
+                                }
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    when {
+                                        updateState.verifying -> "Verifying the downloaded APK..."
+                                        total != null -> "Downloading ${formatBytes(updateState.downloaded)} of ${formatBytes(total)}..."
+                                        else -> "Downloading ${formatBytes(updateState.downloaded)}..."
+                                    },
+                                    style = NerfType.caption,
+                                    color = colors.muted,
+                                )
+                            } else {
+                                NerfButton(
+                                    text = if (updateState.verifiedApkPath != null) "Install update" else "Download & install",
+                                    onClick = onInstallUpdate,
+                                    compact = true,
+                                    icon = NerfIcon.Download,
+                                    enabled = !updateBusy && !busy,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                HintRow(
+                                    "Nerf downloads the APK, verifies its SHA-256 and signing key, then opens Android's installer. Android will ask you to confirm the install.",
+                                    icon = NerfIcon.Shield,
+                                    tint = colors.success,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(24.dp))
@@ -470,7 +647,7 @@ fun SettingsScreen(
             GroupDivider()
             SettingRow(
                 title = "Updates",
-                description = "Android builds are updated through the app distributor. This build has no built-in self-updater.",
+                description = "Nerf's in-app updater checks the static feed configured above, verifies the downloaded APK, and opens Android's installer.",
             )
         }
 
