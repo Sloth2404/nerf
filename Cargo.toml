@@ -1,0 +1,63 @@
+[workspace]
+members = ["core/nerf-core", "desktop/src-tauri", "android/nerf-android"]
+resolver = "2"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Core runtime
+tokio = { version = "1.55.1", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.27"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+
+# Identity and integrity
+ed25519-dalek = { version = "2.2.0", features = ["rand_core", "zeroize"] }
+rand_core = { version = "0.6.4", features = ["getrandom"] }
+sha2 = "0.10.9"
+base64 = "0.22.1"
+zeroize = { version = "1.9.2", features = ["derive"] }
+
+# Windows native secure storage (DPAPI)
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Memory",
+] }
+
+# Stage 2 LAN transport and discovery
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring", "log"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "ring"] }
+x509-parser = "0.18.1"
+mdns-sd = "0.23.1"
+uuid = { version = "1.30.0", features = ["v4", "serde"] }
+if-addrs = "0.16.0"
+
+# Desktop shell (Tauri 2 stable line)
+tauri = { version = "2.13.1" }
+tauri-build = { version = "2.8.1" }
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-autostart = "2.7.0"
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = "2"
+url = "2"
+
+# Test support
+tempfile = "3.27.0"
+
+[profile.dev]
+incremental = true
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+strip = true

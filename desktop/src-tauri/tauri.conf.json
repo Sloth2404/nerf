@@ -1,0 +1,71 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "Nerf",
+    "version": "1.0.0",
+    "identifier": "com.nerf.transfer",
+    "build": {
+        "beforeDevCommand": "npm run dev",
+        "devUrl": "http://127.0.0.1:1420",
+        "beforeBuildCommand": "npm run build",
+        "frontendDist": "../dist"
+    },
+    "app": {
+        "withGlobalTauri": false,
+        "windows": [
+            {
+                "label": "main",
+                "title": "Nerf",
+                "width": 1180,
+                "height": 780,
+                "minWidth": 980,
+                "minHeight": 680,
+                "center": true,
+                "resizable": true,
+                "fullscreen": false,
+                "decorations": false,
+                "transparent": false,
+                "shadow": true,
+                "backgroundColor": "#F5F5F7",
+                "dragDropEnabled": true,
+                "visible": true
+            }
+        ],
+        "security": {
+            "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+            "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:1420 ws://127.0.0.1:1420; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+            "freezePrototype": true
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": "all",
+        "category": "Utility",
+        "shortDescription": "Private, direct file transfer.",
+        "longDescription": "Nerf moves files directly between devices — quickly, encrypted, and without cloud storage in the middle.",
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.icns",
+            "icons/icon.ico"
+        ],
+        "windows": {
+            "webviewInstallMode": {
+                "type": "embedBootstrapper"
+            },
+            "nsis": {
+                "installMode": "currentUser"
+            }
+        },
+        "createUpdaterArtifacts": true
+    },
+    "plugins": {
+        "updater": {
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM0Q0RGNjc2NzlEMThDMjYKUldRbWpORjVkdmJOTkxrcnBjRXZTUko3MWgzRFdnZHJ3Yk5iZDM5WGpRODBIc3dZMGNNTU45aWMK",
+            "windows": {
+                "installMode": "passive"
+            },
+            "dangerousInsecureTransportProtocol": true
+        }
+    }
+}

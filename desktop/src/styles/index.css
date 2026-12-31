@@ -1,0 +1,308 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ */
+/*  Semantic theme tokens exposed to Tailwind (bg-surface, text-ink…)   */
+/* ------------------------------------------------------------------ */
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-mono-stack);
+
+  --color-canvas: var(--bg);
+  --color-titlebar: var(--titlebar);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-elevated: var(--elevated);
+  --color-glass: var(--glass);
+  --color-hover: var(--hover);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-muted: var(--text-secondary);
+  --color-faint: var(--text-tertiary);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-strong: var(--accent-soft-strong);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Light theme (default)                                               */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, sans-serif;
+  --font-mono-stack:
+    ui-monospace, "SF Mono", "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+
+  --bg: #f5f5f7;
+  --titlebar: rgba(250, 250, 252, 0.78);
+  --sidebar: rgba(244, 244, 247, 0.64);
+  --surface: #ffffff;
+  --surface-2: #f0f0f3;
+  --elevated: rgba(255, 255, 255, 0.88);
+  --glass: rgba(255, 255, 255, 0.56);
+  --hover: rgba(20, 20, 25, 0.045);
+  --border: rgba(20, 20, 25, 0.08);
+  --border-strong: rgba(20, 20, 25, 0.13);
+  --text: #1d1d1f;
+  --text-secondary: #57575e;
+  --text-tertiary: #65656d;
+  --switch-off: #e3e3e8;
+  --danger: #d70015;
+  --success: #248a3d;
+  --scrollbar: rgba(20, 20, 25, 0.2);
+  --scrollbar-hover: rgba(20, 20, 25, 0.34);
+
+  --shadow-sm:
+    0 1px 2px rgba(0, 0, 0, 0.035), 0 6px 20px rgba(0, 0, 0, 0.035);
+  --shadow-md:
+    0 2px 6px rgba(0, 0, 0, 0.05), 0 18px 48px rgba(0, 0, 0, 0.1);
+
+  --accent: #007aff;
+  --accent-ink: #0066d6;
+  --accent-hover: color-mix(in srgb, var(--accent), #000 10%);
+  /* Solid accent for filled controls that carry white text: darkened so white
+     text meets WCAG AA (>= 4.5:1) for every accent color in both themes. */
+  --accent-solid: color-mix(in srgb, var(--accent), #000 28%);
+  --accent-solid-hover: color-mix(in srgb, var(--accent), #000 36%);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-soft-strong: color-mix(in srgb, var(--accent) 18%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Dark theme                                                          */
+/* ------------------------------------------------------------------ */
+
+:root[data-theme="dark"] {
+  --bg: #0e0e10;
+  --titlebar: rgba(17, 17, 19, 0.76);
+  --sidebar: rgba(21, 21, 24, 0.64);
+  --surface: #1b1b1e;
+  --surface-2: #29292d;
+  --elevated: rgba(38, 38, 42, 0.9);
+  --glass: rgba(28, 28, 31, 0.58);
+  --hover: rgba(255, 255, 255, 0.055);
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text: #f5f5f7;
+  --text-secondary: #b4b4bc;
+  --text-tertiary: #96969f;
+  --switch-off: #3a3a3e;
+  --danger: #ff6961;
+  --success: #30d158;
+  --scrollbar: rgba(255, 255, 255, 0.2);
+  --scrollbar-hover: rgba(255, 255, 255, 0.34);
+
+  --shadow-sm:
+    0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 8px 24px rgba(0, 0, 0, 0.24);
+  --shadow-md:
+    0 2px 6px rgba(0, 0, 0, 0.35), 0 24px 60px rgba(0, 0, 0, 0.45);
+
+  --accent: #0a84ff;
+  --accent-ink: #66b5ff;
+  --accent-hover: color-mix(in srgb, var(--accent), #fff 12%);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-soft-strong: color-mix(in srgb, var(--accent) 26%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Accent choices                                                      */
+/* ------------------------------------------------------------------ */
+
+:root[data-accent="violet"] {
+  --accent: #6c5ce7;
+  --accent-ink: #5848d6;
+}
+:root[data-theme="dark"][data-accent="violet"] {
+  --accent: #8b7cff;
+  --accent-ink: #b3a9ff;
+}
+
+:root[data-accent="rose"] {
+  --accent: #e0447a;
+  --accent-ink: #c72e64;
+}
+:root[data-theme="dark"][data-accent="rose"] {
+  --accent: #ff5c8d;
+  --accent-ink: #ff8aae;
+}
+
+:root[data-accent="orange"] {
+  --accent: #e36a00;
+  --accent-ink: #c25a00;
+}
+:root[data-theme="dark"][data-accent="orange"] {
+  --accent: #ff9f0a;
+  --accent-ink: #ffb84d;
+}
+
+:root[data-accent="graphite"] {
+  --accent: #4a4a4f;
+  --accent-ink: #37373c;
+}
+:root[data-theme="dark"][data-accent="graphite"] {
+  --accent: #7c7c82;
+  --accent-ink: #c7c7cc;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Base                                                                */
+/* ------------------------------------------------------------------ */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+  user-select: none;
+}
+
+button,
+input {
+  font: inherit;
+  /* Color is intentionally left to Tailwind/base preflight: an unlayered
+     `color: inherit` here would override every layered text-color utility
+     (for example `text-white` on primary buttons). */
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+input {
+  cursor: text;
+  user-select: text;
+}
+
+p,
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+::selection {
+  background: var(--accent-soft-strong);
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Materials and scrolling                                             */
+/* ------------------------------------------------------------------ */
+
+.glass {
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+}
+
+.scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.scroll-area:hover {
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+.scroll-area::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+.scroll-area::-webkit-scrollbar-track,
+.scroll-area::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.scroll-area::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: transparent;
+  background-clip: content-box;
+}
+
+.scroll-area:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar);
+}
+
+.scroll-area::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-hover);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Form fields                                                         */
+/* ------------------------------------------------------------------ */
+
+.field {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+.field::placeholder {
+  color: var(--text-tertiary);
+}
+
+.field:hover {
+  border-color: var(--border-strong);
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Motion preferences                                                  */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

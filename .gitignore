@@ -1,0 +1,40 @@
+# Rust
+/target
+**/target
+**/*.rs.bk
+
+# Frontend
+/desktop/node_modules
+/desktop/dist
+/desktop/.vite
+/desktop/src-tauri/gen
+
+# Local environment
+.env
+.env.local
+*.log
+
+# IDE / OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+
+# Local test artifacts
+/artifacts
+
+# Android build outputs and local signing material
+/android/.gradle
+/android/.kotlin
+/android/build
+/android/app/build
+/android/local.properties
+/android/keystore
+*.jks
+*.keystore
+keystore.properties
+
+# Python
+__pycache__/
+*.pyc

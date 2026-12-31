@@ -1,0 +1,16 @@
+[package]
+name = "nerf-android"
+description = "Android JNI bridge for Nerf's shared Rust core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nerf-core = { path = "../../core/nerf-core" }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+jni = "0.21.1"
