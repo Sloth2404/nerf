@@ -1,5 +1,7 @@
 package com.nerf.transfer
 
+import android.content.ClipboardManager
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -86,13 +88,38 @@ data class TrustedItem(val id: String, val name: String, val platform: String)
 
 data class SavedFileItem(val name: String, val size: Long)
 
-data class StagedFile(val displayName: String, val size: Long, val path: String)
+data class StagedFile(
+    val displayName: String,
+    val size: Long,
+    val path: String,
+    val kind: String = "file",
+)
+
+data class InstalledApp(
+    val label: String,
+    val packageName: String,
+    val versionName: String,
+    val icon: androidx.compose.ui.graphics.ImageBitmap?,
+)
 
 enum class StatusTone { Success, Accent, Neutral, Warning, Danger }
 
 /** Every core command goes through this single JNI dispatcher on the IO pool. */
 suspend fun callNative(method: String, args: JSONObject = JSONObject()): JSONObject? =
     withContext(Dispatchers.IO) { NativeCore.call(method, args) }
+
+/** Reads plain or rich text from the clipboard; returns null when the clipboard has no text. */
+fun readClipboardText(context: Context): String? {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+    val clip = manager.primaryClip ?: return null
+    if (clip.itemCount == 0) return null
+    val item = clip.getItemAt(0)
+    val hasText = clip.description?.hasMimeType("text/plain") == true || item.text != null || item.htmlText != null
+    if (!hasText) return null
+    return runCatching { item.coerceToText(context)?.toString() }.getOrNull()
+        ?.trimEnd()
+        ?.takeIf { it.isNotBlank() }
+}
 
 /** Null-safe optional string field from a JSON object (Kotlin/JVM JSONObject has no optStringOrNull). */
 fun JSONObject.optText(name: String): String? =

@@ -522,6 +522,14 @@ fun FileGlyph(
     val shape = RoundedCornerShape(11.dp)
     val bg = if (tinted) colors.accentSoft else colors.surface2
     val fg = if (tinted) colors.accentInk else colors.muted
+    val icon = when (kind) {
+        "folder" -> NerfIcon.Folder
+        "image" -> NerfIcon.Image
+        "video" -> NerfIcon.Video
+        "app" -> NerfIcon.Apps
+        "text" -> NerfIcon.File
+        else -> NerfIcon.File
+    }
     Box(
         modifier = modifier
             .size(boxSize)
@@ -529,7 +537,7 @@ fun FileGlyph(
             .border(1.dp, if (tinted) colors.accent.copy(alpha = 0.16f) else colors.border, shape),
         contentAlignment = Alignment.Center,
     ) {
-        NerfIcon(if (kind == "folder") NerfIcon.Folder else NerfIcon.File, fg, size = boxSize * 0.45f, stroke = 1.8.dp)
+        NerfIcon(icon, fg, size = boxSize * 0.45f, stroke = 1.8.dp)
     }
 }
 

@@ -47,6 +47,10 @@ enum class NerfIcon {
     Lock,
     Info,
     Sparkles,
+    Image,
+    Video,
+    Apps,
+    Clipboard,
 }
 
 @Composable
@@ -257,6 +261,59 @@ fun NerfIcon(
                 m(12f, 2.5f); l(13.9f, 9.1f); l(20.5f, 11f); l(13.9f, 12.9f)
                 l(12f, 19.5f); l(10.1f, 12.9f); l(3.5f, 11f); l(10.1f, 9.1f); close()
             })
+            NerfIcon.Image -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(3f, 4f),
+                    size = Size(18f * u, 16f * u),
+                    cornerRadius = CornerRadius(2.8f * u, 2.8f * u),
+                    style = Stroke(sw),
+                )
+                circle(8.2f, 9.2f, 1.5f, fill = true)
+                strokePath(Path().apply { m(4f, 17.4f); l(9.2f, 12.4f); l(12.6f, 15.6f); l(15.4f, 12.9f); l(20f, 17.4f) })
+            }
+            NerfIcon.Video -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(3f, 6.5f),
+                    size = Size(12.5f * u, 11f * u),
+                    cornerRadius = CornerRadius(2.4f * u, 2.4f * u),
+                    style = Stroke(sw),
+                )
+                strokePath(Path().apply { m(15.5f, 10.6f); l(21f, 7.4f); l(21f, 16.6f); l(15.5f, 13.4f) })
+            }
+            NerfIcon.Apps -> {
+                val r = CornerRadius(2f * u, 2f * u)
+                for (cy in listOf(4f, 13.5f)) {
+                    for (cx in listOf(4f, 13.5f)) {
+                        drawRoundRect(
+                            color = tint,
+                            topLeft = pt(cx, cy),
+                            size = Size(6.5f * u, 6.5f * u),
+                            cornerRadius = r,
+                            style = Stroke(sw),
+                        )
+                    }
+                }
+            }
+            NerfIcon.Clipboard -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(5f, 5f),
+                    size = Size(14f * u, 16f * u),
+                    cornerRadius = CornerRadius(2.6f * u, 2.6f * u),
+                    style = Stroke(sw),
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(8.6f, 2.8f),
+                    size = Size(6.8f * u, 4.2f * u),
+                    cornerRadius = CornerRadius(1.5f * u, 1.5f * u),
+                    style = Stroke(sw),
+                )
+                line(8.5f, 11.4f, 15.5f, 11.4f)
+                line(8.5f, 15.2f, 13.6f, 15.2f)
+            }
         }
     }
 }

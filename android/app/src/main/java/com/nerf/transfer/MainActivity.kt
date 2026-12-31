@@ -3,16 +3,20 @@ package com.nerf.transfer
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -64,6 +68,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -166,6 +173,7 @@ private fun NerfApp(store: KeystoreSecretStore) {
 
     LaunchedEffect(bootstrap) {
         if (bootstrap == null) return@LaunchedEffect
+        withContext(Dispatchers.IO) { cleanupOldOutbox(context) }
         while (isActive) {
             snapshot = withContext(Dispatchers.IO) {
                 runCatching { NativeCore.call("snapshot") }.getOrNull()
@@ -208,6 +216,37 @@ private fun NerfApp(store: KeystoreSecretStore) {
         }
     }
 
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            perform {
+                val copied = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri -> runCatching { stageDocument(context, uri) }.getOrNull() }
+                }
+                if (copied.isEmpty()) throw IllegalStateException("Nerf couldn't read the selected media.")
+                staged = staged + copied
+                notify("${pluralize(copied.size, "media item")} staged")
+            }
+        }
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            perform {
+                val folder = withContext(Dispatchers.IO) { stageTree(context, uri) }
+                staged = staged + folder
+                notify("Folder \"${folder.displayName}\" staged")
+            }
+        }
+    }
+
+    fun addMedia() {
+        mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+    }
+
+    fun addFolder() {
+        folderPicker.launch(null)
+    }
+
     fun addFilesForSend() {
         pickerMode = "send"
         picker.launch(arrayOf("*/*"))
@@ -218,13 +257,43 @@ private fun NerfApp(store: KeystoreSecretStore) {
         picker.launch(arrayOf("*/*"))
     }
 
+    fun addTextSnippet(raw: String, label: String = "Text") {
+        val text = raw.trimEnd()
+        if (text.isBlank()) {
+            notify("There's no text to send.")
+            return
+        }
+        perform {
+            val file = withContext(Dispatchers.IO) { stageTextFile(context, label, text) }
+            staged = staged + file
+            notify("${file.displayName} staged")
+        }
+    }
+
+    fun pasteClipboardText() {
+        val text = readClipboardText(context)
+        if (text == null) {
+            notify("Clipboard doesn't contain text.")
+            return
+        }
+        addTextSnippet(text, "Pasted text")
+    }
+
+    fun addInstalledApp(app: InstalledApp) {
+        perform {
+            val file = withContext(Dispatchers.IO) { stageAppApk(context, app) }
+            staged = staged + file
+            notify("${file.displayName} staged")
+        }
+    }
+
     fun removeStaged(file: StagedFile) {
         staged = staged.filterNot { it.path == file.path }
-        runCatching { File(file.path).delete() }
+        runCatching { File(file.path).deleteRecursively() }
     }
 
     fun clearStaged() {
-        staged.forEach { runCatching { File(it.path).delete() } }
+        staged.forEach { runCatching { File(it.path).deleteRecursively() } }
         staged = emptyList()
     }
 
@@ -288,7 +357,8 @@ private fun NerfApp(store: KeystoreSecretStore) {
         val paths = JSONArray(staged.map { it.path })
         perform {
             callNative("sendFiles", JSONObject().put("deviceId", deviceId).put("paths", paths))
-            staged.forEach { runCatching { File(it.path).delete() } }
+            // Keep the staged copies in private storage: the core reads them while the transfer runs.
+            // They are removed by the outbox pruner after a week (or immediately when removed before sending).
             staged = emptyList()
             notify("Sending $count ${if (count == 1) "item" else "items"} to $recipient…")
             navigate(AppScreen.Transfers)
@@ -373,8 +443,14 @@ private fun NerfApp(store: KeystoreSecretStore) {
                                         busy = busy,
                                         onSelectDevice = { selectedDeviceId = it },
                                         onAddFiles = { addFilesForSend() },
+                                        onPickMedia = { addMedia() },
+                                        onPickFolder = { addFolder() },
+                                        onPasteClipboard = { pasteClipboardText() },
+                                        onStageText = { addTextSnippet(it, "Text") },
+                                        onStageApp = { addInstalledApp(it) },
                                         onRemoveStaged = { removeStaged(it) },
                                         onClearStaged = { clearStaged() },
+                                        notify = { notify(it) },
                                         onSend = { sendStaged() },
                                     )
                                     AppScreen.Internet -> InternetScreen(
@@ -494,10 +570,61 @@ private fun defaultDeviceName(): String {
     return friendly.ifBlank { "Android device" }.take(48)
 }
 
-private fun outboxDir(context: Context): File = File(context.cacheDir, "outbox").apply { mkdirs() }
+private fun outboxDir(context: Context): File = File(context.filesDir, "outbox").apply { mkdirs() }
+
+/** Remove abandoned staged copies older than a week (and legacy cache staging from older builds). */
+private fun cleanupOldOutbox(context: Context) {
+    runCatching { File(context.cacheDir, "outbox").deleteRecursively() }
+    val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+    val outbox = outboxDir(context)
+    outbox.listFiles()?.forEach { entry ->
+        if (entry.lastModified() < cutoff) runCatching { entry.deleteRecursively() }
+    }
+}
+
+private fun newStageFolder(context: Context): File {
+    // A unique folder per staged item keeps its original (or generated) file name as the basename,
+    // so the receiving device sees the correct name and multiple picks never collide.
+    return File(outboxDir(context), "stage-${System.nanoTime()}").apply { mkdirs() }
+}
+
+private fun timestampLabel(): String = SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.US).format(Date())
+
+private fun extensionForMime(mime: String?): String {
+    return when (mime?.lowercase(Locale.US)) {
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        "image/gif" -> "gif"
+        "image/webp" -> "webp"
+        "image/heic" -> "heic"
+        "image/heif" -> "heif"
+        "video/mp4" -> "mp4"
+        "video/webm" -> "webm"
+        "video/quicktime" -> "mov"
+        "video/3gpp" -> "3gp"
+        "text/plain" -> "txt"
+        else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime ?: "") ?: ""
+    }
+}
+
+private fun kindForMime(mime: String?): String = when {
+    mime?.startsWith("image/") == true -> "image"
+    mime?.startsWith("video/") == true -> "video"
+    else -> "file"
+}
+
+private fun defaultDocumentName(mime: String?, kind: String): String {
+    val base = when (kind) {
+        "image" -> "Photo"
+        "video" -> "Video"
+        else -> "File"
+    }
+    val ext = extensionForMime(mime)
+    return "$base ${timestampLabel()}" + if (ext.isNotBlank()) ".$ext" else ""
+}
 
 private fun displayNameFor(context: Context, uri: Uri): String {
-    var name = "shared-file"
+    var name = ""
     runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
@@ -516,18 +643,114 @@ private fun safeFileName(name: String): String = name
     .ifBlank { "shared-file" }
 
 private fun stageDocument(context: Context, uri: Uri): StagedFile {
-    val displayName = displayNameFor(context, uri)
-    // Keep the original file name as the staged basename so the receiving device sees it.
-    val folder = File(outboxDir(context), "stage-${System.nanoTime()}").apply { mkdirs() }
+    val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+    val kind = kindForMime(mime)
+    var displayName = displayNameFor(context, uri).ifBlank { defaultDocumentName(mime, kind) }
+    if (!displayName.contains('.') && (kind == "image" || kind == "video")) {
+        val ext = extensionForMime(mime)
+        if (ext.isNotBlank()) displayName = "$displayName.$ext"
+    }
+    val folder = newStageFolder(context)
     val target = File(folder, safeFileName(displayName))
     val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Couldn't read that file.")
     input.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
-    return StagedFile(displayName = displayName, size = target.length(), path = target.absolutePath)
+    return StagedFile(displayName = displayName, size = target.length(), path = target.absolutePath, kind = kind)
 }
 
 private fun stageLocal(context: Context, source: File): StagedFile {
-    val folder = File(outboxDir(context), "stage-${System.nanoTime()}").apply { mkdirs() }
+    val folder = newStageFolder(context)
+    if (source.isDirectory) {
+        val target = File(folder, safeFileName(source.name))
+        source.copyRecursively(target, overwrite = true)
+        var total = 0L
+        target.walkTopDown().forEach { if (it.isFile) total += it.length() }
+        return StagedFile(displayName = source.name, size = total, path = target.absolutePath, kind = "folder")
+    }
     val target = File(folder, safeFileName(source.name))
     source.copyTo(target, overwrite = false)
-    return StagedFile(displayName = source.name, size = target.length(), path = target.absolutePath)
+    val kind = when (source.extension.lowercase(Locale.US)) {
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "heif" -> "image"
+        "mp4", "webm", "mov", "mkv", "3gp" -> "video"
+        "apk" -> "app"
+        "txt" -> "text"
+        else -> "file"
+    }
+    return StagedFile(displayName = source.name, size = target.length(), path = target.absolutePath, kind = kind)
+}
+
+private fun stageTextFile(context: Context, label: String, text: String): StagedFile {
+    val folder = newStageFolder(context)
+    val base = safeFileName(label.ifBlank { "Text" })
+    var fileName = "$base ${timestampLabel()}.txt"
+    var target = File(folder, fileName)
+    var counter = 1
+    while (target.exists()) {
+        fileName = "$base ${timestampLabel()} ($counter).txt"
+        target = File(folder, fileName)
+        counter += 1
+    }
+    val bytes = text.toByteArray(Charsets.UTF_8)
+    target.writeBytes(bytes)
+    return StagedFile(displayName = fileName, size = bytes.size.toLong(), path = target.absolutePath, kind = "text")
+}
+
+private fun stageAppApk(context: Context, app: InstalledApp): StagedFile {
+    val pm = context.packageManager
+    val info = pm.getApplicationInfo(app.packageName, 0)
+    val sourcePath = info.sourceDir ?: throw IllegalStateException("Nerf couldn't locate ${app.label}'s APK on this phone.")
+    val source = File(sourcePath)
+    if (!source.isFile) throw IllegalStateException("Nerf couldn't read ${app.label}'s APK on this phone.")
+    val version = app.versionName.ifBlank {
+        runCatching { pm.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    val base = if (version.isNotBlank()) "${app.label}-$version" else app.label
+    val safe = safeFileName(base)
+    val fileName = if (safe.endsWith(".apk", ignoreCase = true)) safe else "$safe.apk"
+    val folder = newStageFolder(context)
+    val target = File(folder, fileName)
+    source.inputStream().use { input -> target.outputStream().use { sink -> input.copyTo(sink) } }
+    return StagedFile(displayName = fileName, size = target.length(), path = target.absolutePath, kind = "app")
+}
+
+private fun documentDisplayName(resolver: ContentResolver, uri: Uri): String? {
+    return resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    }
+}
+
+private fun stageTree(context: Context, treeUri: Uri): StagedFile {
+    val resolver = context.contentResolver
+    val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+    val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
+    val rootName = documentDisplayName(resolver, rootDocUri) ?: "Folder"
+    val folder = newStageFolder(context)
+    val destRoot = File(folder, safeFileName(rootName)).apply { mkdirs() }
+    copyDocumentTree(resolver, treeUri, rootDocId, destRoot)
+    var total = 0L
+    destRoot.walkTopDown().forEach { if (it.isFile) total += it.length() }
+    return StagedFile(displayName = rootName, size = total, path = destRoot.absolutePath, kind = "folder")
+}
+
+private fun copyDocumentTree(resolver: ContentResolver, treeUri: Uri, parentDocId: String, dest: File) {
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+    val projection = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+    )
+    resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+        while (cursor.moveToNext()) {
+            val docId = cursor.getString(0) ?: continue
+            val name = safeFileName(cursor.getString(1) ?: "item")
+            val mime = cursor.getString(2)
+            val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                val sub = File(dest, name).apply { mkdirs() }
+                copyDocumentTree(resolver, treeUri, docId, sub)
+            } else {
+                val out = File(dest, name)
+                resolver.openInputStream(childUri)?.use { input -> out.outputStream().use { sink -> input.copyTo(sink) } }
+            }
+        }
+    }
 }

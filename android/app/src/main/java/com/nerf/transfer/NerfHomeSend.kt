@@ -1,5 +1,8 @@
 package com.nerf.transfer
 
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,24 +13,42 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -376,19 +397,63 @@ fun SendScreen(
     busy: Boolean,
     onSelectDevice: (String) -> Unit,
     onAddFiles: () -> Unit,
+    onPickMedia: () -> Unit,
+    onPickFolder: () -> Unit,
+    onPasteClipboard: () -> Unit,
+    onStageText: (String) -> Unit,
+    onStageApp: (InstalledApp) -> Unit,
     onRemoveStaged: (StagedFile) -> Unit,
     onClearStaged: () -> Unit,
+    notify: (String) -> Unit,
     onSend: () -> Unit,
 ) {
     val colors = LocalNerfColors.current
+    val context = LocalContext.current
     val selected = devices.firstOrNull { it.id == selectedDeviceId }
     val canSend = staged.isNotEmpty() && selected != null && !busy
+
+    var showTextDialog by remember { mutableStateOf(false) }
+    var textDraft by remember { mutableStateOf("") }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var installedApps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
+    var appsLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showAppPicker) {
+        if (showAppPicker) {
+            appsLoading = true
+            installedApps = withContext(Dispatchers.IO) { loadInstalledApps(context) }
+            appsLoading = false
+        }
+    }
 
     ScreenColumn {
         PageHeader(
             title = "Send files",
             subtitle = "Choose what to share, then pick a nearby device. Files travel directly over your local network — Nerf never uploads them to a cloud.",
         )
+
+        // ---- Quick share: media, text, apps, folders and clipboard paste ----
+        NerfCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 14.dp)) {
+            Column(Modifier.padding(horizontal = 8.dp)) {
+                Text("Quick share", style = NerfType.cardTitle, color = colors.ink)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "Send photos and videos, text, an installed app, a folder — or paste text straight from your clipboard.",
+                    style = NerfType.caption,
+                    color = colors.muted,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                QuickAction("Media", NerfIcon.Image, Modifier.weight(1f), enabled = !busy, onClick = onPickMedia)
+                QuickAction("Text", NerfIcon.File, Modifier.weight(1f), enabled = !busy, onClick = { showTextDialog = true })
+                QuickAction("App", NerfIcon.Apps, Modifier.weight(1f), enabled = !busy, onClick = { showAppPicker = true })
+                QuickAction("Folder", NerfIcon.Folder, Modifier.weight(1f), enabled = !busy, onClick = onPickFolder)
+                QuickAction("Paste", NerfIcon.Clipboard, Modifier.weight(1f), enabled = !busy, highlighted = true, onClick = onPasteClipboard)
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
 
         SectionHeader(
             title = "Recipient",
@@ -433,7 +498,7 @@ fun SendScreen(
                         .clip(rowShape)
                         .background(if (isSelected) colors.accentSoft else Color.Transparent, rowShape)
                         .then(if (isSelected) Modifier.border(1.5.dp, colors.accent, rowShape) else Modifier)
-                        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { onSelectDevice(device.id) }
+                        .clickable(role = Role.RadioButton) { onSelectDevice(device.id) }
                         .padding(horizontal = 10.dp, vertical = 10.dp)
                     Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
                         DeviceGlyph(device.platform, boxSize = 40.dp, iconSize = 18.dp)
@@ -515,7 +580,7 @@ fun SendScreen(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FileGlyph("file", boxSize = 38.dp)
+                        FileGlyph(file.kind, boxSize = 38.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -527,7 +592,7 @@ fun SendScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(1.dp))
-                            Text("${formatBytes(file.size)} · staged", style = NerfType.caption, color = colors.muted)
+                            Text(stagedKindLabel(file), style = NerfType.caption, color = colors.muted)
                         }
                         IconActionButton(
                             icon = NerfIcon.Close,
@@ -553,8 +618,8 @@ fun SendScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         val hint = when {
-            staged.isEmpty() && selected == null -> "Add at least one file and pick a nearby recipient."
-            staged.isEmpty() -> "Add at least one file to send."
+            staged.isEmpty() && selected == null -> "Add something to send and pick a nearby recipient."
+            staged.isEmpty() -> "Add something to send first."
             selected == null -> if (selectedDeviceId != null) "The selected device is no longer nearby. Pick another recipient." else "Pick a nearby recipient."
             else -> null
         }
@@ -565,4 +630,254 @@ fun SendScreen(
         Spacer(Modifier.height(12.dp))
         HintRow("Files travel directly over your local Wi-Fi. The recipient must approve before anything is saved.")
     }
+
+    if (showTextDialog) {
+        Dialog(onDismissRequest = { if (!busy) showTextDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surface,
+                contentColor = colors.ink,
+                shadowElevation = 12.dp,
+                tonalElevation = 0.dp,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).background(colors.accentSoft, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NerfIcon(NerfIcon.File, colors.accentInk, size = 18.dp, stroke = 1.9.dp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Send text", fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = colors.ink)
+                            Text("Sent as a .txt file so any device can open it.", style = NerfType.caption, color = colors.muted)
+                        }
+                        IconActionButton(NerfIcon.Close, "Close text editor", { if (!busy) showTextDialog = false }, size = 34.dp, iconSize = 16.dp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    NerfTextField(
+                        value = textDraft,
+                        onValueChange = { textDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "Type or paste text here...",
+                        enabled = !busy,
+                        singleLine = false,
+                        minLines = 5,
+                        maxLines = 8,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NerfButton(
+                            text = "Paste clipboard",
+                            onClick = {
+                                val clip = readClipboardText(context)
+                                if (clip != null) {
+                                    textDraft = clip
+                                    notify("Pasted from clipboard")
+                                } else {
+                                    notify("Clipboard doesn't contain text.")
+                                }
+                            },
+                            enabled = !busy,
+                            primary = false,
+                            compact = true,
+                            icon = NerfIcon.Clipboard,
+                            modifier = Modifier.weight(1f),
+                        )
+                        NerfButton(
+                            text = "Stage text",
+                            onClick = {
+                                onStageText(textDraft)
+                                textDraft = ""
+                                showTextDialog = false
+                            },
+                            enabled = !busy && textDraft.isNotBlank(),
+                            compact = true,
+                            icon = NerfIcon.Plus,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAppPicker) {
+        Dialog(onDismissRequest = { showAppPicker = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surface,
+                contentColor = colors.ink,
+                shadowElevation = 12.dp,
+                tonalElevation = 0.dp,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).background(colors.accentSoft, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NerfIcon(NerfIcon.Apps, colors.accentInk, size = 18.dp, stroke = 1.9.dp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Send an app", fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = colors.ink)
+                            Text("Choose an installed app to copy as its APK file.", style = NerfType.caption, color = colors.muted)
+                        }
+                        IconActionButton(NerfIcon.Close, "Close app picker", { showAppPicker = false }, size = 34.dp, iconSize = 16.dp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    when {
+                        appsLoading -> Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = colors.accentSolid, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(9.dp))
+                            Text("Loading installed apps...", style = NerfType.caption, color = colors.muted)
+                        }
+                        installedApps.isEmpty() -> Text(
+                            "No installed apps were found on this phone.",
+                            style = NerfType.bodySmall,
+                            color = colors.muted,
+                            modifier = Modifier.padding(vertical = 20.dp),
+                        )
+                        else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp)) {
+                            items(installedApps, key = { it.packageName }) { app ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(enabled = !busy) {
+                                            showAppPicker = false
+                                            onStageApp(app)
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (app.icon != null) {
+                                        Image(
+                                            bitmap = app.icon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)),
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier.size(38.dp).background(colors.accentSoft, RoundedCornerShape(10.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(app.label.take(1).uppercase(Locale.US), fontWeight = FontWeight.Bold, color = colors.accentInk)
+                                        }
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            app.label,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val meta = if (app.versionName.isNotBlank()) "${app.packageName} · v${app.versionName}" else app.packageName
+                                        Text(meta, style = NerfType.caption, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    NerfIcon(NerfIcon.Plus, colors.accentInk, size = 16.dp, stroke = 2.dp)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Only the base APK is copied. Apps that rely on split APKs may need all of their splits to install on another device.",
+                        style = NerfType.tiny,
+                        color = colors.faint,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun stagedKindLabel(file: StagedFile): String = when (file.kind) {
+    "folder" -> if (file.size > 0) "Folder · ${formatBytes(file.size)}" else "Folder"
+    "app" -> "App · APK · ${formatBytes(file.size)}"
+    "text" -> "Text · ${formatBytes(file.size)}"
+    "image" -> "Photo · ${formatBytes(file.size)}"
+    "video" -> "Video · ${formatBytes(file.size)}"
+    else -> "${formatBytes(file.size)} · staged"
+}
+
+@Composable
+private fun QuickAction(
+    label: String,
+    icon: NerfIcon,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = LocalNerfColors.current
+    val tileShape = RoundedCornerShape(15.dp)
+    val tileBg = when {
+        !enabled -> colors.surface2
+        highlighted -> colors.accentSolid
+        else -> colors.accentSoft
+    }
+    val tileFg = when {
+        !enabled -> colors.faint
+        highlighted -> Color.White
+        else -> colors.accentInk
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .background(tileBg, tileShape)
+                .then(
+                    if (!highlighted && enabled) Modifier.border(1.dp, colors.accent.copy(alpha = 0.16f), tileShape)
+                    else Modifier,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            NerfIcon(icon, tileFg, size = 21.dp, stroke = 1.9.dp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            label,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (!enabled) colors.faint else if (highlighted) colors.accentInk else colors.muted,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun loadInstalledApps(context: Context): List<InstalledApp> {
+    val pm = context.packageManager
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val resolved = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
+    val seen = HashSet<String>()
+    val result = ArrayList<InstalledApp>()
+    for (entry in resolved) {
+        val activityInfo = entry.activityInfo ?: continue
+        val packageName = activityInfo.packageName ?: continue
+        if (packageName == context.packageName || !seen.add(packageName)) continue
+        val appInfo = activityInfo.applicationInfo ?: continue
+        val label = runCatching { appInfo.loadLabel(pm).toString() }.getOrDefault(packageName)
+        val version = runCatching { pm.getPackageInfo(packageName, 0).versionName.orEmpty() }.getOrDefault("")
+        val icon = runCatching { appInfo.loadIcon(pm).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+        result += InstalledApp(label = label, packageName = packageName, versionName = version, icon = icon)
+    }
+    return result.sortedBy { it.label.lowercase(Locale.US) }
 }
