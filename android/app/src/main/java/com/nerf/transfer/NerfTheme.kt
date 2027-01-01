@@ -162,6 +162,7 @@ fun nerfPalette(dark: Boolean, accentKey: String): NerfColors {
 }
 
 val LocalNerfColors = staticCompositionLocalOf { nerfPalette(dark = false, accentKey = "blue") }
+val LocalNerfReduceMotion = staticCompositionLocalOf { false }
 
 @Suppress("unused")
 fun NerfColors.toMaterialColorScheme() = if (isDark) {

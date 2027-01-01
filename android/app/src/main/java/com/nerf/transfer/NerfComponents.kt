@@ -1,5 +1,12 @@
 package com.nerf.transfer
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -47,13 +54,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -569,34 +579,155 @@ fun TransferStateGlyph(
     }
 }
 
-/** A small orbital illustration with the Nerf mark at its centre (Windows SignalArt, phone-sized). */
+private data class OrbitMotion(val orbit: Float, val reverse: Float, val pulse: Float, val ripple: Float)
+
+@Composable
+private fun rememberOrbitMotion(animate: Boolean): OrbitMotion {
+    if (!animate) return OrbitMotion(orbit = 0f, reverse = 300f, pulse = 0f, ripple = 0.35f)
+    val transition = rememberInfiniteTransition(label = "orbit-art")
+    val orbit by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 17000, easing = LinearEasing), RepeatMode.Restart),
+        label = "orbit-angle",
+    )
+    val reverse by transition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 28000, easing = LinearEasing), RepeatMode.Restart),
+        label = "orbit-reverse",
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "orbit-pulse",
+    )
+    val ripple by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 3400, easing = LinearEasing), RepeatMode.Restart),
+        label = "orbit-ripple",
+    )
+    return OrbitMotion(orbit = orbit, reverse = reverse, pulse = pulse, ripple = ripple)
+}
+
+/**
+ * An orbital illustration with the Nerf mark at its centre (Windows SignalArt, phone-sized).
+ * The rings, scanner arcs, orbiting particles and beacon pulse are animated unless the user
+ * turns on Reduce motion in Settings.
+ */
 @Composable
 fun OrbitArt(size: Dp, modifier: Modifier = Modifier, showLogo: Boolean = true) {
     val colors = LocalNerfColors.current
+    val animate = !LocalNerfReduceMotion.current
+    val motion = rememberOrbitMotion(animate)
+    val logoScale = if (showLogo) 1f + 0.03f * motion.pulse else 1f
+
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2f
             val c = Offset(r, r)
-            drawCircle(colors.border, radius = r * 0.96f, center = c, style = Stroke(width = 1.1.dp.toPx()))
+            val baseWidth = 1.1.dp.toPx()
+
+            fun point(radiusFraction: Float, angleDegrees: Float): Offset {
+                val angle = Math.toRadians(angleDegrees.toDouble())
+                return Offset(
+                    c.x + r * radiusFraction * cos(angle).toFloat(),
+                    c.y + r * radiusFraction * sin(angle).toFloat(),
+                )
+            }
+
+            // Static orbit guide rings.
+            drawCircle(colors.border, radius = r * 0.96f, center = c, style = Stroke(width = baseWidth))
+            drawCircle(colors.border, radius = r * 0.50f, center = c, style = Stroke(width = baseWidth))
+
+            // Slowly rotating dashed ring.
+            rotate(degrees = motion.reverse, pivot = c) {
+                drawCircle(
+                    color = colors.borderStrong,
+                    radius = r * 0.72f,
+                    center = c,
+                    style = Stroke(
+                        width = baseWidth,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())),
+                    ),
+                )
+            }
+
+            // Orbiting scanner arcs on the outer ring (two overlapping strokes form a soft comet tail).
+            fun scannerArc(start: Float, sweep: Float, alpha: Float, width: Float) {
+                drawArc(
+                    color = colors.accent.copy(alpha = alpha),
+                    startAngle = start,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = Offset(c.x - r * 0.96f, c.y - r * 0.96f),
+                    size = Size(2f * r * 0.96f, 2f * r * 0.96f),
+                    style = Stroke(width = width, cap = StrokeCap.Round),
+                )
+            }
+            scannerArc(motion.orbit, 46f, 0.72f, 2.dp.toPx())
+            scannerArc(motion.orbit - 26f, 22f, 0.24f, 2.dp.toPx())
+
+            // Orbiting particles on each ring.
+            drawCircle(colors.accent, radius = r * 0.048f, center = point(0.96f, motion.orbit + 215f))
             drawCircle(
-                colors.borderStrong,
-                radius = r * 0.72f,
-                center = c,
-                style = Stroke(
-                    width = 1.1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())),
-                ),
+                colors.faint.copy(alpha = 0.75f),
+                radius = r * 0.036f,
+                center = point(0.72f, motion.reverse + 25f),
             )
-            drawCircle(colors.border, radius = r * 0.50f, center = c, style = Stroke(width = 1.1.dp.toPx()))
-            // tiny satellite dots like the Windows hero illustration
-            drawCircle(colors.accent, radius = r * 0.045f, center = Offset(c.x + r * 0.30f, c.y - r * 0.88f))
-            drawCircle(colors.faint.copy(alpha = 0.75f), radius = r * 0.035f, center = Offset(c.x - r * 0.86f, c.y - r * 0.24f))
-            drawCircle(colors.accentInk.copy(alpha = 0.65f), radius = r * 0.035f, center = Offset(c.x + r * 0.78f, c.y + r * 0.50f))
+            drawCircle(
+                colors.accentInk.copy(alpha = 0.75f),
+                radius = r * 0.036f,
+                center = point(0.50f, motion.orbit * 2f + 140f),
+            )
+
+            if (showLogo) {
+                // Gentle breathing halo behind the logo tile.
+                drawCircle(
+                    color = colors.accent.copy(alpha = 0.08f + 0.10f * motion.pulse),
+                    radius = r * (0.37f + 0.055f * motion.pulse),
+                    center = c,
+                )
+                if (animate) {
+                    for (index in 0 until 2) {
+                        val progress = (motion.ripple + index * 0.5f) % 1f
+                        drawCircle(
+                            color = colors.accent.copy(alpha = (1f - progress) * 0.16f),
+                            radius = r * (0.30f + 0.30f * progress),
+                            center = c,
+                            style = Stroke(width = 1.1.dp.toPx()),
+                        )
+                    }
+                }
+            } else {
+                if (animate) {
+                    // Sonar-like ripples from the centre beacon for the waiting/scanning states.
+                    for (index in 0 until 2) {
+                        val progress = (motion.ripple + index * 0.5f) % 1f
+                        drawCircle(
+                            color = colors.accent.copy(alpha = (1f - progress) * 0.30f),
+                            radius = r * (0.13f + 0.43f * progress),
+                            center = c,
+                            style = Stroke(width = 1.3.dp.toPx()),
+                        )
+                    }
+                }
+                // Pulsing beacon dot in the middle of the rings.
+                drawCircle(
+                    color = colors.accent.copy(alpha = 0.16f + 0.12f * motion.pulse),
+                    radius = r * (0.11f + 0.025f * motion.pulse),
+                    center = c,
+                )
+                drawCircle(colors.accentSolid, radius = r * 0.055f, center = c)
+            }
         }
         if (showLogo) {
             Box(
                 modifier = Modifier
                     .size(size * 0.52f)
+                    .scale(logoScale)
                     .shadow(6.dp, CircleShape, clip = false, ambientColor = Color(0x1A000000), spotColor = Color(0x22000000))
                     .background(colors.surface, CircleShape)
                     .border(1.dp, colors.border, CircleShape),

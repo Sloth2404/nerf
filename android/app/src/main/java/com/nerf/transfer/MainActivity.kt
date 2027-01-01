@@ -402,6 +402,7 @@ private fun NerfApp(store: KeystoreSecretStore) {
         "light" -> false
         else -> systemDark
     }
+    val reduceMotion = appearance?.optBoolean("reduceMotion", false) ?: false
     val palette = remember(dark, accentKey) { nerfPalette(dark, accentKey) }
 
     val view = LocalView.current
@@ -443,7 +444,10 @@ private fun NerfApp(store: KeystoreSecretStore) {
         }
     }
 
-    CompositionLocalProvider(LocalNerfColors provides palette) {
+    CompositionLocalProvider(
+        LocalNerfColors provides palette,
+        LocalNerfReduceMotion provides reduceMotion,
+    ) {
         MaterialTheme(colorScheme = palette.toMaterialColorScheme()) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
