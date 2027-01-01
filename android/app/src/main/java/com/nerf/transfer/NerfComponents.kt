@@ -582,8 +582,7 @@ fun TransferStateGlyph(
 private data class OrbitMotion(val orbit: Float, val reverse: Float, val pulse: Float, val ripple: Float)
 
 @Composable
-private fun rememberOrbitMotion(animate: Boolean): OrbitMotion {
-    if (!animate) return OrbitMotion(orbit = 0f, reverse = 300f, pulse = 0f, ripple = 0.35f)
+private fun rememberOrbitMotion(): OrbitMotion {
     val transition = rememberInfiniteTransition(label = "orbit-art")
     val orbit by transition.animateFloat(
         initialValue = 0f,
@@ -614,14 +613,12 @@ private fun rememberOrbitMotion(animate: Boolean): OrbitMotion {
 
 /**
  * An orbital illustration with the Nerf mark at its centre (Windows SignalArt, phone-sized).
- * The rings, scanner arcs, orbiting particles and beacon pulse are animated unless the user
- * turns on Reduce motion in Settings.
+ * The rings, scanner arcs, orbiting particles and beacon pulse are always animated.
  */
 @Composable
 fun OrbitArt(size: Dp, modifier: Modifier = Modifier, showLogo: Boolean = true) {
     val colors = LocalNerfColors.current
-    val animate = !LocalNerfReduceMotion.current
-    val motion = rememberOrbitMotion(animate)
+    val motion = rememberOrbitMotion()
     val logoScale = if (showLogo) 1f + 0.03f * motion.pulse else 1f
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
@@ -690,29 +687,25 @@ fun OrbitArt(size: Dp, modifier: Modifier = Modifier, showLogo: Boolean = true) 
                     radius = r * (0.37f + 0.055f * motion.pulse),
                     center = c,
                 )
-                if (animate) {
-                    for (index in 0 until 2) {
-                        val progress = (motion.ripple + index * 0.5f) % 1f
-                        drawCircle(
-                            color = colors.accent.copy(alpha = (1f - progress) * 0.16f),
-                            radius = r * (0.30f + 0.30f * progress),
-                            center = c,
-                            style = Stroke(width = 1.1.dp.toPx()),
-                        )
-                    }
+                for (index in 0 until 2) {
+                    val progress = (motion.ripple + index * 0.5f) % 1f
+                    drawCircle(
+                        color = colors.accent.copy(alpha = (1f - progress) * 0.16f),
+                        radius = r * (0.30f + 0.30f * progress),
+                        center = c,
+                        style = Stroke(width = 1.1.dp.toPx()),
+                    )
                 }
             } else {
-                if (animate) {
-                    // Sonar-like ripples from the centre beacon for the waiting/scanning states.
-                    for (index in 0 until 2) {
-                        val progress = (motion.ripple + index * 0.5f) % 1f
-                        drawCircle(
-                            color = colors.accent.copy(alpha = (1f - progress) * 0.30f),
-                            radius = r * (0.13f + 0.43f * progress),
-                            center = c,
-                            style = Stroke(width = 1.3.dp.toPx()),
-                        )
-                    }
+                // Sonar-like ripples from the centre beacon for the waiting/scanning states.
+                for (index in 0 until 2) {
+                    val progress = (motion.ripple + index * 0.5f) % 1f
+                    drawCircle(
+                        color = colors.accent.copy(alpha = (1f - progress) * 0.30f),
+                        radius = r * (0.13f + 0.43f * progress),
+                        center = c,
+                        style = Stroke(width = 1.3.dp.toPx()),
+                    )
                 }
                 // Pulsing beacon dot in the middle of the rings.
                 drawCircle(
